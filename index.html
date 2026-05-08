@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Simple page replacement simulator." />
+  <title>Page Replacement Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f8fafc;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --card: rgba(255, 255, 255, 0.8);
+      --accent: #3b82f6;
+      --accent-2: #8b5cf6;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-hover: rgba(15, 23, 42, 0.16);
+      --good: #059669;
+      --good-bg: rgba(16, 185, 129, 0.12);
+      --bad: #e11d48;
+      --bad-bg: rgba(225, 29, 72, 0.12);
+      --glow: rgba(59, 130, 246, 0.25);
+      --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+      --sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      font-family: var(--sans);
+      color: var(--ink);
+      background: var(--bg);
+      min-height: 100vh;
+      padding: 60px 20px 80px;
+      position: relative;
+      overflow-x: hidden;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Clean and Professional Background */
+    .ambient {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-color: #f8fafc;
+      background-image: radial-gradient(circle at top center, #e2e8f0 0%, #f8fafc 100%);
+      background-attachment: fixed;
+    }
+    .ambient::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: linear-gradient(rgba(100, 116, 139, 0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(100, 116, 139, 0.04) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: radial-gradient(circle at center, black 40%, transparent 80%);
+      -webkit-mask-image: radial-gradient(circle at center, black 40%, transparent 80%);
+    }
+
+    .wrap { max-width: 1024px; margin: 0 auto; position: relative; }
+
+    header {
+      margin-bottom: 40px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid var(--border);
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--accent-2);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .hero-title {
+      font-size: 3.2rem;
+      font-weight: 700;
+      letter-spacing: -0.05em;
+      background: linear-gradient(135deg, #0f172a 0%, #334155 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      line-height: 1.1;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 1.1rem;
+      max-width: 500px;
+      line-height: 1.6;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.02);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #cbd5e1;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
+      backdrop-filter: blur(40px);
+      -webkit-backdrop-filter: blur(40px);
+      position: relative;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 2fr 0.8fr 1fr min-content;
+      gap: 16px;
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--ink);
+      font-size: 0.95rem;
+      transition: all 0.2s ease;
+      box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.02);
+    }
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748b'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 16px center;
+      background-size: 16px;
+      cursor: pointer;
+      padding-right: 40px;
+    }
+    input:hover, select:hover, textarea:hover { border-color: var(--border-hover); }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #fff;
+      box-shadow: 0 0 0 3px var(--glow), inset 0 2px 4px rgba(15, 23, 42, 0.02);
+    }
+    textarea { resize: none; height: 46px; white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
+
+    .actions { display: flex; gap: 12px; margin-top: 16px; }
+
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 24px;
+      font-family: var(--sans);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 46px;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: #0f172a;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.2);
+    }
+    .btn-primary:hover {
+      background: #1e293b;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+    }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.5);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.9);
+      border-color: var(--border-hover);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 32px;
+      padding-top: 32px;
+      border-top: 1px solid var(--border);
+    }
+    .stat {
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+    }
+    .stat .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+    .stat .value { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; font-family: var(--mono); }
+    .value.good { color: var(--good); }
+    .value.bad { color: var(--bad); }
+
+    .table-wrap {
+      margin-top: 24px;
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.6);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.02);
+    }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-family: var(--mono); font-size: 0.9rem; }
+    th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: rgba(15, 23, 42, 0.02);
+      font-family: var(--sans);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.4); }
+
+    .pill {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pill.hit { background: var(--good-bg); color: var(--good); border: 1px solid rgba(5, 150, 105, 0.2); }
+    .pill.fault { background: var(--bad-bg); color: var(--bad); border: 1px solid rgba(225, 29, 72, 0.2); }
+
+    .compare { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--border); }
+    .compare h2 { font-size: 1.25rem; margin-bottom: 16px; font-weight: 700; color: var(--ink); }
+    .best { color: var(--good); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
+
+    /* Optimal timeline */
+    .timeline-wrap {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.03);
+      position: sticky;
+      top: 20px;
+      z-index: 2;
+    }
+    .timeline-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+    .timeline-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .timeline-status {
+      font-size: 0.8rem;
+      color: #1f2937;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .timeline-status .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.04);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: #0f172a;
+    }
+    .timeline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.85rem;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 250, 252, 0.95));
+      color: var(--ink);
+      transition: all 0.15s ease;
+    }
+    .chip.current {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(37, 99, 235, 0.6);
+      color: #1e40af;
+      font-weight: 700;
+    }
+    .chip.current.hit {
+      background: rgba(5, 150, 105, 0.18);
+      border-color: rgba(5, 150, 105, 0.45);
+      color: #065f46;
+    }
+    .chip.current.fault {
+      background: rgba(225, 29, 72, 0.16);
+      border-color: rgba(225, 29, 72, 0.45);
+      color: #9f1239;
+    }
+    .chip.past {
+      opacity: 0.35;
+      filter: grayscale(0.3);
+      background: rgba(148, 163, 184, 0.15);
+    }
+    .chip.future {
+      opacity: 1;
+    }
+    .chip.next-use {
+      border-color: rgba(14, 116, 144, 0.4);
+      box-shadow: inset 0 0 0 1px rgba(14, 116, 144, 0.35);
+    }
+    .chip.next-evict {
+      background: rgba(244, 63, 94, 0.12);
+      border-color: rgba(244, 63, 94, 0.5);
+      box-shadow: 0 6px 16px rgba(244, 63, 94, 0.15);
+      color: #9f1239;
+      font-weight: 700;
+    }
+    .frame-item.current-frame b { color: #1e40af; }
+    .frame-item.evict-frame b { color: #b91c1c; }
+
+    /* Charts */
+    .chart-container {
+      margin-top: 24px;
+      padding: 24px;
+      background: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+      position: relative;
+    }
+    
+    /* Comparison Table Grading */
+    .compare-wrap {
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    #compareBody tr td { transition: all 0.2s ease; border-bottom: 1px solid rgba(15,23,42,0.04); }
+    #compareBody tr:first-child td {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.08), transparent);
+    }
+    #compareBody tr:first-child td:first-child { border-left: 4px solid var(--good); }
+    
+    #compareBody tr:nth-child(2) td {
+      background: linear-gradient(90deg, rgba(59, 130, 246, 0.04), transparent);
+    }
+    #compareBody tr:nth-child(2) td:first-child { border-left: 4px solid var(--accent); }
+    
+    #compareBody tr:nth-child(3) td {
+      background: linear-gradient(90deg, rgba(139, 92, 246, 0.03), transparent);
+    }
+    #compareBody tr:nth-child(3) td:first-child { border-left: 4px solid var(--accent-2); }
+    
+    #compareBody tr:last-child td {
+      background: linear-gradient(90deg, rgba(225, 29, 72, 0.04), transparent);
+    }
+    #compareBody tr:last-child td:first-child { border-left: 4px solid var(--bad); }
+
+    #compareBody td:first-child { font-family: var(--sans); font-weight: 700; font-size: 0.95rem; }
+
+    /* Animations */
+    @keyframes slideInUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animated-row {
+      opacity: 0;
+      animation: slideInUp 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+    
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+
+    @keyframes fadeInPanel {
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in-panel {
+      animation: fadeInPanel 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+
+    .meta {
+      margin-top: 24px;
+      padding: 12px 16px;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      border-radius: 12px;
+      font-size: 0.85rem;
+      color: #334155;
+      font-family: var(--mono);
+      font-weight: 600;
+    }
+
+    .loading { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 0.9s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { transform: scale(0.9); opacity: 0.6; } 50% { transform: scale(1.2); opacity: 1; } }
+    .note { color: var(--muted); font-size: 0.85rem; margin-top: 16px; font-weight: 600; }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.15); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, 0.25); }
+
+    /* LFU Aging Styles */
+    .freq-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 5px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #b45309;
+      font-size: 0.65rem;
+      font-weight: 700;
+      font-family: var(--mono);
+      vertical-align: middle;
+      margin-left: 3px;
+      line-height: 1;
+    }
+    .aged-row td { background: rgba(245, 158, 11, 0.05) !important; }
+    .aged-row td:first-child { border-left: 3px solid #f59e0b; }
+    .aged-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #92400e;
+      font-size: 0.68rem;
+      font-weight: 700;
+      font-family: var(--sans);
+      margin-left: 8px;
+      vertical-align: middle;
+      letter-spacing: 0.04em;
+    }
+    .lfu-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: rgba(245, 158, 11, 0.07);
+      border: 1px solid rgba(245, 158, 11, 0.2);
+      border-radius: 10px;
+      font-size: 0.8rem;
+      color: #78350f;
+      font-weight: 600;
+    }
+    .lfu-legend-item { display: flex; align-items: center; gap: 6px; }
+
+    /* Optimal hover: show next-use index per frame */
+    .optimal-row .frame-item {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .optimal-row .frame-item::after {
+      content: attr(data-next);
+      margin-left: 6px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      color: #1e3a8a;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      opacity: 0;
+      transform: translateY(-2px);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      pointer-events: none;
+    }
+    .optimal-row:hover .frame-item::after {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+      .summary { grid-template-columns: 1fr; }
+      .panel { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient"></div>
+  <div class="wrap">
+    <header>
+      <div class="hero-badge">Memory Lab</div>
+      <h1 class="hero-title">Page Replacement Simulator</h1>
+      <div class="sub">Experiment with FIFO, LRU, LFU, and Optimal to see how memory decisions change outcomes.</div>
+      <div class="status" id="backendStatus">
+        <span class="status-dot" id="backendDot"></span>
+        <span id="backendText">Backend: checking...</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="grid">
+        <div>
+          <label for="refInput">Reference string</label>
+          <textarea id="refInput" placeholder="5 2 3 5 4 5 2 4 1 4 3 1">5 2 3 5 4 5 2 4 1 4 3 1</textarea>
+        </div>
+        <div>
+          <label for="framesInput">Frames</label>
+          <input id="framesInput" type="number" min="1" max="20" value="3" />
+        </div>
+        <div>
+          <label for="algoSelect">Algorithm</label>
+          <select id="algoSelect">
+            <option value="FIFO">FIFO</option>
+            <option value="LRU">LRU</option>
+            <option value="LFU_AGING">LFU (With Aging)</option>
+            <option value="LFU_NO_AGING">LFU (Without Aging)</option>
+            <option value="OPTIMAL">Optimal</option>
+          </select>
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <button class="btn-primary" id="simulateBtn" type="button">Simulate</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-ghost" id="presetBtn" type="button">Use sample</button>
+        <button class="btn-ghost" id="clearBtn" type="button">Clear</button>
+        <button class="btn-ghost" id="compareBtn" type="button">Compare all</button>
+      </div>
+
+      <div id="results" style="display:none;">
+        <div class="meta" id="resultsMeta">Algorithm: — | Frames: — | References: —</div>
+        <div class="summary">
+          <div class="stat">
+            <div class="label">Page Faults</div>
+            <div class="value bad" id="faultsVal">0</div>
+          </div>
+          <div class="stat">
+            <div class="label">Page Hits</div>
+            <div class="value good" id="hitsVal">0</div>
+          </div>
+          <div class="stat">
+            <div class="label">Hit Ratio</div>
+            <div class="value" id="ratioVal">0%</div>
+          </div>
+        </div>
+
+        <div class="chart-container">
+          <canvas id="simChart" height="80"></canvas>
+        </div>
+
+        <div id="lfuLegend" class="lfu-legend" style="display:none;">
+          <span class="lfu-legend-item"><span class="freq-badge">×3</span> = access frequency of that page in frame</span>
+          <span class="lfu-legend-item" id="agedLegendItem"><span class="aged-tag">⚡ Aged</span> = all frequencies halved (÷2, min 1) every 3 steps</span>
+        </div>
+        <div id="optimalTimeline" class="timeline-wrap" style="display:none;">
+          <div class="timeline-title">Reference Timeline</div>
+          <div class="timeline-sub">Hover an Optimal row to reveal past/current/future and the next-use + evict cues.</div>
+          <div class="timeline-status" id="timelineStatus">
+            <span class="tag" id="timelineFrames">Frames: —</span>
+            <span class="tag" id="timelineReplaced">Replaced: —</span>
+            <span class="tag" id="timelineEvict">Evict Next: —</span>
+          </div>
+          <div id="timelineChips" class="timeline"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr id="stepsHead">
+                <th>#</th>
+                <th>Page</th>
+                <th>Frames</th>
+                <th>Result</th>
+                <th>Replaced</th>
+                <th>Faults</th>
+                <th>Hits</th>
+              </tr>
+            </thead>
+            <tbody id="stepsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="compare" class="compare" style="display:none;">
+        <h2>Algorithm Comparison Scorecard</h2>
+        <div class="chart-container" style="margin-bottom: 24px;">
+          <canvas id="compChart" height="100"></canvas>
+        </div>
+        <div class="table-wrap compare-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Faults</th>
+                <th>Hits</th>
+                <th>Hit Ratio</th>
+                <th>Rank</th>
+              </tr>
+            </thead>
+            <tbody id="compareBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="note" id="hint">Enter numbers separated by spaces or commas.</div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function parseRef() {
+      return $('refInput').value.trim()
+        .split(/[\s,]+/)
+        .map(Number)
+        .filter((n) => !Number.isNaN(n));
+    }
+
+    const apiBase = () => 'http://localhost:8000';
+    
+    let simChartInstance = null;
+    let compChartInstance = null;
+
+    async function callSimulate(algo, ref, framesCount) {
+      const res = await fetch(`${apiBase()}/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference_string: ref, num_frames: framesCount, algorithm: algo }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || 'Simulation failed');
+      }
+      return res.json();
+    }
+
+    async function callCompare(ref, framesCount) {
+      const res = await fetch(`${apiBase()}/compare`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference_string: ref, num_frames: framesCount, algorithm: 'FIFO' }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || 'Comparison failed');
+      }
+      return res.json();
+    }
+
+    let lastRef = null;
+    let lastFrames = 3;
+
+    async function checkBackend() {
+      try {
+        const res = await fetch(`${apiBase()}/`);
+        if (res.ok) {
+          $('backendDot').style.background = 'var(--good)';
+          $('backendText').textContent = 'Backend: connected';
+        } else {
+          $('backendDot').style.background = 'var(--bad)';
+          $('backendText').textContent = 'Backend: error';
+        }
+      } catch (e) {
+        $('backendDot').style.background = 'var(--bad)';
+        $('backendText').textContent = 'Backend: offline';
+      }
+    }
+
+    function normalizeInputs() {
+      const ref = parseRef();
+      const framesCount = parseInt($('framesInput').value, 10);
+      const useRef = ref.length ? ref : lastRef;
+      const useFrames = Number.isNaN(framesCount) || framesCount < 1 ? lastFrames : framesCount;
+      return { ref: useRef, framesCount: useFrames, isFallback: !ref.length || framesCount < 1 || Number.isNaN(framesCount) };
+    }
+
+    async function runSimulation() {
+      const { ref, framesCount, isFallback } = normalizeInputs();
+      const algo = $('algoSelect').value;
+
+      if (!ref) {
+        $('hint').textContent = 'Please enter a valid reference string and frame count.';
+        $('results').style.display = 'none';
+        $('compare').style.display = 'none';
+        return;
+      }
+
+      try {
+        $('hint').innerHTML = '<span class="loading"><span class="dot"></span>Running simulation…</span>';
+        $('simulateBtn').disabled = true;
+        $('compareBtn').disabled = true;
+        const result = await callSimulate(algo, ref, framesCount);
+
+        $('faultsVal').textContent = result.total_faults;
+        $('hitsVal').textContent = result.total_hits;
+        $('ratioVal').textContent = (result.hit_ratio * 100).toFixed(1) + '%';
+        $('resultsMeta').textContent = `Algorithm: ${result.algorithm} | Frames: ${result.num_frames} | References: ${result.reference_string.length}`;
+
+        const body = $('stepsBody');
+        body.innerHTML = '';
+        
+        // Show results container early for animation constraints
+        const resultsEl = $('results');
+        resultsEl.style.display = 'block';
+        resultsEl.classList.remove('fade-in-panel');
+        void resultsEl.offsetWidth; // Trigger reflow for animation restart
+        resultsEl.classList.add('fade-in-panel');
+        
+        $('compare').style.display = 'none';
+        $('hint').textContent = isFallback ? 'Simulating (used last valid input)...' : 'Simulating...';
+
+        // Reset stats
+        $('faultsVal').textContent = '0';
+        $('hitsVal').textContent = '0';
+        $('ratioVal').textContent = '0%';
+        
+        // Prepare Chart Data
+        const chartLabels = [];
+        const chartFaults = [];
+        const chartHits = [];
+        
+        const isLFU = algo.startsWith('LFU');
+        const isOptimal = algo === 'OPTIMAL';
+        $('lfuLegend').style.display = isLFU ? 'flex' : 'none';
+        if ($('agedLegendItem')) {
+          $('agedLegendItem').style.display = algo === 'LFU_AGING' ? 'flex' : 'none';
+        }
+
+        const refArray = result.reference_string || [];
+        const timelineWrap = $('optimalTimeline');
+        const timelineEl = $('timelineChips');
+        const renderTimeline = () => {
+          timelineEl.innerHTML = refArray.map((p, idx) => (
+            `<span class="chip" data-index="${idx + 1}" data-page="${p}" title="Step ${idx + 1}">` +
+              `${p}` +
+            `</span>`
+          )).join('');
+        };
+        const clearTimeline = () => {
+          const chips = timelineEl.querySelectorAll('.chip');
+          chips.forEach((chip) => {
+            chip.classList.remove('past', 'current', 'future');
+            chip.classList.remove('hit', 'fault');
+            chip.classList.remove('next-use', 'next-evict');
+          });
+          $('timelineFrames').textContent = 'Frames: —';
+          $('timelineReplaced').textContent = 'Replaced: —';
+          $('timelineEvict').textContent = 'Evict Next: —';
+        };
+        const highlightTimeline = (step, frames, hit, replaced) => {
+          const chips = timelineEl.querySelectorAll('.chip');
+          chips.forEach((chip) => {
+            const idx = parseInt(chip.dataset.index, 10);
+            chip.classList.remove('past', 'current', 'future', 'hit', 'fault', 'next-use', 'next-evict');
+            if (idx < step) {
+              chip.classList.add('past');
+            } else if (idx === step) {
+              chip.classList.add('current');
+              chip.classList.add(hit ? 'hit' : 'fault');
+            } else {
+              chip.classList.add('future');
+            }
+          });
+          const frameText = frames.map((f) => (f === null ? '-' : f)).join(' | ');
+          $('timelineFrames').textContent = `Frames: ${frameText}`;
+          $('timelineReplaced').textContent = `Replaced: ${replaced ?? '-'}`;
+
+          const framePages = frames.filter((f) => f !== null);
+          let maxDist = -1;
+          let evictCandidates = [];
+          framePages.forEach((page) => {
+            const nextIdx = refArray.indexOf(page, step);
+            const dist = nextIdx === -1 ? Number.POSITIVE_INFINITY : nextIdx - (step - 1);
+            if (dist > maxDist) {
+              maxDist = dist;
+              evictCandidates = [page];
+            } else if (dist === maxDist) {
+              evictCandidates.push(page);
+            }
+            if (nextIdx !== -1) {
+              const nextChip = timelineEl.querySelector(`.chip[data-index="${nextIdx + 1}"]`);
+              if (nextChip) nextChip.classList.add('next-use');
+            }
+          });
+
+          const evictText = evictCandidates.length
+            ? evictCandidates.join(' / ')
+            : '-';
+          $('timelineEvict').textContent = `Evict Next: ${evictText}`;
+
+          evictCandidates.forEach((page) => {
+            const nextIdx = refArray.indexOf(page, step);
+            if (nextIdx !== -1) {
+              const nextChip = timelineEl.querySelector(`.chip[data-index="${nextIdx + 1}"]`);
+              if (nextChip) nextChip.classList.add('next-evict');
+            }
+          });
+        };
+
+        timelineWrap.style.display = isOptimal ? 'block' : 'none';
+        if (isOptimal) {
+          renderTimeline();
+          clearTimeline();
+        }
+        const nextUseLabel = (page, stepIndexZeroBased) => {
+          const fromIndex = stepIndexZeroBased + 1;
+          const nextIdx = refArray.indexOf(page, fromIndex);
+          if (nextIdx === -1) return 'in: -';
+          const distance = nextIdx - stepIndexZeroBased;
+          return `in: ${distance}`;
+        };
+
+        for (let i = 0; i < result.steps.length; i++) {
+          const s = result.steps[i];
+          
+          // Data for chart
+          chartLabels.push(`Step ${s.step}`);
+          chartFaults.push(s.fault_count);
+          chartHits.push(s.hit_count);
+
+          const row = document.createElement('tr');
+          row.className = 'animated-row'
+            + (isLFU && s.aged ? ' aged-row' : '')
+            + (isOptimal ? ' optimal-row' : '');
+          if (isOptimal) {
+            row.addEventListener('mouseenter', () => highlightTimeline(s.step, s.frames, s.hit, s.replaced));
+            row.addEventListener('mouseleave', clearTimeline);
+          }
+
+          // Build frame cells — with freq badges for LFU
+          const freqMap = (isLFU && s.freq_map) ? s.freq_map : {};
+          const framePages = s.frames.filter((f) => f !== null);
+          let maxDist = -1;
+          let evictCandidates = [];
+          if (isOptimal) {
+            framePages.forEach((page) => {
+              const nextIdx = refArray.indexOf(page, s.step);
+              const dist = nextIdx === -1 ? Number.POSITIVE_INFINITY : nextIdx - (s.step - 1);
+              if (dist > maxDist) {
+                maxDist = dist;
+                evictCandidates = [page];
+              } else if (dist === maxDist) {
+                evictCandidates.push(page);
+              }
+            });
+          }
+
+          const frameStr = s.frames.map((f) => {
+            if (f === null) return '<span style="color:var(--muted)">-</span>';
+            const freq = freqMap[String(f)];
+            const badge = (isLFU && freq !== undefined && freq !== null)
+              ? `<span class="freq-badge" title="access frequency: ${freq}">×${freq}</span>`
+              : '';
+            const nextLabel = isOptimal ? nextUseLabel(f, s.step - 1) : '';
+            const nextAttr = isOptimal ? ` data-next="${nextLabel}"` : '';
+            const currentClass = f === s.page ? ' current-frame' : '';
+            const evictClass = (isOptimal && evictCandidates.includes(f)) ? ' evict-frame' : '';
+            return `<span class="frame-item${currentClass}${evictClass}"${nextAttr}><b>${f}</b>${badge}</span>`;
+          }).join(' <span style="opacity: 0.2">|</span> ');
+
+          // Aged indicator
+          const agedTag = (isLFU && s.aged) ? ' <span class="aged-tag">⚡ Aged</span>' : '';
+
+          row.innerHTML = `
+            <td>${s.step}</td>
+            <td><strong>${s.page}</strong></td>
+            <td>${frameStr}${agedTag}</td>
+            <td><span class="pill ${s.hit ? 'hit pop-in' : 'fault pop-in'}">${s.hit ? 'HIT' : 'FAULT'}</span></td>
+            <td>${s.replaced ?? '<span style="color:var(--muted)">-</span>'}</td>
+            <td>${s.fault_count}</td>
+            <td>${s.hit_count}</td>
+          `;
+          body.appendChild(row);
+
+          // Update stats dynamically as each row renders
+          $('faultsVal').textContent = s.fault_count;
+          $('hitsVal').textContent = s.hit_count;
+          $('ratioVal').textContent = (((s.hit_count) / s.step) * 100).toFixed(1) + '%';
+          
+          // Scroll table if needed
+          row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          
+          // Wait briefly before the next step to create an animation effect
+          await new Promise(r => setTimeout(r, 60));
+        }
+
+        // Ensure final ratio matches the backend exact value
+        $('ratioVal').textContent = (result.hit_ratio * 100).toFixed(1) + '%';
+        
+        // Render Chart
+        if (simChartInstance) simChartInstance.destroy();
+        const ctx = $('simChart').getContext('2d');
+        Chart.defaults.font.family = '"DM Sans", sans-serif';
+        simChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: chartLabels,
+            datasets: [
+              {
+                label: 'Cumulative Faults',
+                data: chartFaults,
+                borderColor: '#e11d48',
+                backgroundColor: 'rgba(225, 29, 72, 0.1)',
+                fill: true,
+                tension: 0.4
+              },
+              {
+                label: 'Cumulative Hits',
+                data: chartHits,
+                borderColor: '#059669',
+                backgroundColor: 'rgba(5, 150, 105, 0.1)',
+                fill: true,
+                tension: 0.4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8 } }
+            },
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+
+        lastRef = ref;
+        lastFrames = framesCount;
+        $('hint').textContent = 'Simulation complete.';
+      } catch (e) {
+        $('results').style.display = 'none';
+        $('hint').textContent = `Error: ${e.message}`;
+      } finally {
+        $('simulateBtn').disabled = false;
+        $('compareBtn').disabled = false;
+      }
+    }
+
+    async function runComparison() {
+      const { ref, framesCount, isFallback } = normalizeInputs();
+
+      if (!ref) {
+        $('hint').textContent = 'Please enter a valid reference string and frame count.';
+        $('compare').style.display = 'none';
+        return;
+      }
+
+      try {
+        $('hint').innerHTML = '<span class="loading"><span class="dot"></span>Running comparison…</span>';
+        $('simulateBtn').disabled = true;
+        $('compareBtn').disabled = true;
+        const compareResult = await callCompare(ref, framesCount);
+        const results = compareResult.results.slice().sort(
+          (a, b) => a.total_faults - b.total_faults || b.total_hits - a.total_hits
+        );
+
+        const body = $('compareBody');
+        body.innerHTML = '';
+        
+        const chartLabels = [];
+        const chartFaults = [];
+        const chartHits = [];
+
+        results.forEach((r, idx) => {
+          chartLabels.push(r.algorithm);
+          chartFaults.push(r.total_faults);
+          chartHits.push(r.total_hits);
+
+          const ratio = (r.hit_ratio * 100).toFixed(1) + '%';
+          const row = document.createElement('tr');
+          row.innerHTML = `
+            <td>${r.algorithm}</td>
+            <td>${r.total_faults}</td>
+            <td>${r.total_hits}</td>
+            <td>${ratio}</td>
+            <td>${idx === 0 ? '<span class="best">Winner 🏆</span>' : 'Rank #' + (idx + 1)}</td>
+          `;
+          body.appendChild(row);
+        });
+        
+        // Render Compare Chart
+        if (compChartInstance) compChartInstance.destroy();
+        const ctx = $('compChart').getContext('2d');
+        Chart.defaults.font.family = '"DM Sans", sans-serif';
+        compChartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: chartLabels,
+            datasets: [
+              {
+                label: 'Total Faults',
+                data: chartFaults,
+                backgroundColor: '#e11d48',
+                borderRadius: 6
+              },
+              {
+                label: 'Total Hits',
+                data: chartHits,
+                backgroundColor: '#059669',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            plugins: {
+              legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8 } }
+            },
+            scales: {
+              y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+
+        lastRef = ref;
+        lastFrames = framesCount;
+        
+        const compareEl = $('compare');
+        compareEl.style.display = 'block';
+        compareEl.classList.remove('fade-in-panel');
+        void compareEl.offsetWidth; // Trigger reflow for animation restart
+        compareEl.classList.add('fade-in-panel');
+        
+        $('hint').textContent = isFallback ? 'Comparison complete (used last valid input).' : 'Comparison complete.';
+      } catch (e) {
+        $('compare').style.display = 'none';
+        $('hint').textContent = `Error: ${e.message}`;
+      } finally {
+        $('simulateBtn').disabled = false;
+        $('compareBtn').disabled = false;
+      }
+    }
+
+    $('simulateBtn').addEventListener('click', runSimulation);
+    $('presetBtn').addEventListener('click', () => {
+      $('refInput').value = '5 2 3 5 4 5 2 4 1 4 3 1';
+      $('framesInput').value = '3';
+      $('algoSelect').value = 'FIFO';
+      $('hint').textContent = 'Loaded sample input.';
+    });
+    $('clearBtn').addEventListener('click', () => {
+      $('refInput').value = '';
+      $('framesInput').value = '3';
+      $('results').style.display = 'none';
+      $('compare').style.display = 'none';
+      $('hint').textContent = 'Cleared.';
+    });
+    $('compareBtn').addEventListener('click', runComparison);
+    checkBackend();
+    setInterval(checkBackend, 5000);
+  </script>
+</body>
+</html>
